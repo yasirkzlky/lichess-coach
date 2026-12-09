@@ -227,7 +227,7 @@
 
   // ================= the whole analysis =================
   let cancel = false;
-  async function runAnalysis(player, games) {
+  async function runAnalysis(player, games, label) {
     show('work'); cancel = false;
     const nW = Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1));
     $('wstat').textContent = 'Motor yükleniyor…';
@@ -278,7 +278,8 @@
       convEx.push({id: 'c-' + g.id + '-' + u.ply, set: 'convert', fen: g.fens[u.ply], prev_fen: u.ply ? g.fens[u.ply - 1] : null, last: u.ply ? [g.moves[u.ply - 1].from, g.moves[u.ply - 1].to] : null, last_san: u.ply ? g.moves[u.ply - 1].san : '',
         side: g.color === 'w' ? 'white' : 'black', eval: cp / 100, result: g.result, opening: g.opening, date: g.date, game: g.id, move_no: Math.floor(u.ply / 2) + 1, phase: u.phase});
     })));
-    const res = {player, at: Date.now(), stats: stats(games, exs, convEx), exercises: exs.sort((a, b) => b.swing - a.swing), convert: convEx};
+    const days = games.map((g) => g.date).filter(Boolean).sort();
+    const res = {player, at: Date.now(), label: label || '', first: days[0] || '', last: days[days.length - 1] || '', stats: stats(games, exs, convEx), exercises: exs.sort((a, b) => b.swing - a.swing), convert: convEx};
     saveResult(res);
     openReport(res);
   }
@@ -310,6 +311,7 @@
   function openReport(res) {
     RES = res; const S = res.stats;
     $('rtitle').textContent = res.player + ': ' + S.games + ' oyunun özeti';
+    $('rrange').textContent = res.first ? `Oyunlar: ${fmtDay(res.first)} – ${fmtDay(res.last)}` : '';
     const sc = (S.win + S.draw / 2) / Math.max(1, S.games) * 100;
     const per100 = (a) => a[0] ? (100 * a[1] / a[0]).toFixed(1).replace('.', ',') : '—';
     const worst = Object.entries(S.phase).sort((a, b) => (b[1][1] / Math.max(1, b[1][0])) - (a[1][1] / Math.max(1, a[1][0])))[0];
@@ -326,16 +328,136 @@
     const n = (k) => res.exercises.filter((e) => e.set === k).length;
     const sets = [['opening', 'Açılış hataları', 'İlk 12 hamlede yaptığın hatalar'], ['middlegame', 'Oyun ortası', 'Oyunu çeviren taktik anlar'], ['endgame', 'Oyun sonu', 'Teknik ve hesap hataları'], ['convert', 'Kazanılmış oyunu bitir', 'Önde olup kazanamadığın pozisyonlar, motora karşı']];
     $('rsets').innerHTML = sets.map(([k, t, d]) => { const c = k === 'convert' ? res.convert.length : n(k); return `<button class="setcard" data-set="${k}" ${c ? '' : 'disabled'}><b>${t}</b><span>${d}</span><em>${c} alıştırma</em></button>`; }).join('');
+    renderStudy(); msg('smsgStudy', '');
     show('report');
   }
+
+  // ================= Lichess Study =================
+  // Every exercise becomes one chapter: the question as a comment, the engine line as the main line,
+  // and the move played in the game as a side line. Convert positions are chapters with no moves.
+  const LI = 'https://lichess.org', CLIENT = 'lichess-coach';
+  const SET_TITLE = {opening: 'Açılış hataları', middlegame: 'Oyun ortası', endgame: 'Oyun sonu', convert: 'Kazanılmış oyunu bitir'};
+  const setItems = (res, k) => k === 'convert' ? res.convert : res.exercises.filter((e) => e.set === k);
+  const noBraces = (t) => String(t).replace(/[{}]/g, '');
+  function seq(fen, ucis) {
+    const c = new Chess(fen); let num = +fen.split(' ')[5], w = fen.split(' ')[1] === 'w'; const out = [];
+    for (const u of ucis || []) { const m = c.move({from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4]}); if (!m) break; out.push({san: m.san, num, w}); if (!w) num++; w = !w; }
+    return out;
+  }
+  const mv = (s, force) => (s.w ? s.num + '. ' : force ? s.num + '... ' : '') + s.san;
+  function chapterPgn(ex, k, n, total, player) {
+    const myW = ex.side === 'white', ply = +String(ex.id).split('-').pop();
+    const tags = {Event: `${SET_TITLE[k]} ${n}/${total}`, Site: `${LI}/${ex.game}${myW ? '' : '/black'}#${ply}`, Date: (ex.date || '????.??.??').replace(/-/g, '.'),
+      White: myW ? player : 'Rakip', Black: myW ? 'Rakip' : player, Result: '*', FEN: ex.fen, SetUp: '1', Orientation: ex.side, Opening: ex.opening || '?'};
+    const head = Object.entries(tags).map(([t, v]) => `[${t} "${String(v).replace(/"/g, "'")}"]`).join('\n');
+    const side = myW ? 'Beyaz' : 'Siyah'; const parts = [];
+    if (k === 'convert') {
+      parts.push(`{ ${noBraces(`${side} oynar. Bu pozisyonda yaklaşık ${fmt(ex.eval)} öndeydin ama oyunu ${ex.result === 'draw' ? 'berabere bitirdin' : 'kaybettin'}. Çalışma menüsünden bilgisayara karşı buradan oynayıp kazanmayı dene.`)} }`);
+    } else {
+      const main = seq(ex.fen, ex.best_pv), played = seq(ex.fen, ex.played_pv);
+      parts.push(`{ ${noBraces(`${side} oynar (${ex.move_no}. hamle). En iyi hamle ne? İpucu: ${ex.hint}`)} }`);
+      if (main.length) { parts.push(mv(main[0], true)); parts.push(`{ ${noBraces(ex.explain + (ex.accept_san.length > 1 ? ' Kabul edilen hamleler: ' + ex.accept_san.join(', ') + '.' : ''))} }`); }
+      if (played.length && ex.played_uci !== ex.best_pv[0]) parts.push('( ' + [mv(played[0], true), '{ Oyunda oynadığın hamle. }'].concat(played.slice(1).map((x, i) => mv(x, i === 0))).join(' ') + ' )');
+      main.slice(1).forEach((x, i) => parts.push(mv(x, i === 0)));
+    }
+    parts.push('*');
+    return head + '\n\n' + parts.join(' ') + '\n';
+  }
+  const chapterName = (ex, k, n) => (k === 'convert' ? `${n}. Bitir · ${fmt(ex.eval)} · ${(ex.opening || '').split(':')[0]}` : `${n}. ${ex.move_no}. hamle · ${(ex.opening || '').split(':')[0]}`).slice(0, 80);
+  function studyPgn(res, k) { const A = setItems(res, k); return A.map((e, i) => chapterPgn(e, k, i + 1, A.length, res.player)).join('\n'); }
+  function downloadPgn(res, k) {
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([studyPgn(res, k)], {type: 'application/x-chess-pgn'}));
+    a.download = `lichess-coach-${playerKey(res.player)}-${k}.pgn`; document.body.append(a); a.click(); a.remove();
+  }
+  // ---- Lichess login (OAuth with PKCE: no app secret, Lichess asks the user for the study:write permission) ----
+  const redirectUri = () => location.origin + location.pathname;
+  const b64url = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const liToken = () => { const t = LS.get('li-token', null); return t && t.exp > Date.now() ? t.t : null; };
+  async function liLogin(k) {
+    const v = b64url(crypto.getRandomValues(new Uint8Array(32)));
+    const ch = b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(v)));
+    const st = b64url(crypto.getRandomValues(new Uint8Array(12)));
+    LS.set('li-pending', {v, st, player: RES.player, set: k});
+    location.href = LI + '/oauth?' + new URLSearchParams({response_type: 'code', client_id: CLIENT, redirect_uri: redirectUri(), code_challenge_method: 'S256', code_challenge: ch, scope: 'study:write', state: st});
+  }
+  async function liCallback() {
+    const q = new URLSearchParams(location.search); const code = q.get('code'), err = q.get('error');
+    if (!code && !err) return false;
+    const p = LS.get('li-pending', null); try { localStorage.removeItem('li-pending'); } catch (e) {}
+    history.replaceState(null, '', location.pathname);
+    let note = 'Lichess girişi tamamlanmadı.';
+    if (p && code && q.get('state') === p.st) {
+      try {
+        const r = await fetch(LI + '/api/token', {method: 'POST', body: new URLSearchParams({grant_type: 'authorization_code', code, code_verifier: p.v, redirect_uri: redirectUri(), client_id: CLIENT})});
+        if (r.ok) { const j = await r.json(); LS.set('li-token', {t: j.access_token, exp: Date.now() + (j.expires_in || 31536000) * 1000}); note = 'Lichess bağlantısı açıldı. Çalışma adresini yapıştırıp gönder.'; }
+      } catch (e) {}
+    }
+    const res = p && loadResult(playerKey(p.player));
+    if (!res) return false;
+    openReport(res); studySet = p.set; renderStudy(); msg('smsgStudy', note, !liToken());
+    $('studybox').scrollIntoView({block: 'start'});
+    return true;
+  }
+  async function liLogout() {
+    const t = liToken(); try { localStorage.removeItem('li-token'); } catch (e) {}
+    if (t) fetch(LI + '/api/token', {method: 'DELETE', headers: {Authorization: 'Bearer ' + t}}).catch(() => {});
+    renderStudy();
+  }
+  async function liSend(res, k, url) {
+    const id = (String(url).match(/study\/([A-Za-z0-9]{8})/) || String(url).trim().match(/^([A-Za-z0-9]{8})$/) || [])[1];
+    if (!id) { msg('smsgStudy', 'Çalışma adresi anlaşılamadı. Örnek: https://lichess.org/study/AbCd1234', true); return; }
+    const A = setItems(res, k); const N = Math.min(64, A.length); $('stSend').disabled = true;
+    for (let i = 0; i < N; i++) {
+      const body = new URLSearchParams({pgn: chapterPgn(A[i], k, i + 1, A.length, res.player), name: chapterName(A[i], k, i + 1), orientation: A[i].side});
+      let r = null;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        try { r = await fetch(`${LI}/api/study/${id}/import-pgn`, {method: 'POST', headers: {Authorization: 'Bearer ' + liToken()}, body}); } catch (e) { r = null; }
+        if (r && r.status === 429) { msg('smsgStudy', `Lichess biraz beklememizi istedi. ${i} / ${N} bölüm eklendi, bir dakika sonra devam ediliyor…`); await sleep(61000); continue; }
+        break;
+      }
+      if (!r) { msg('smsgStudy', `Lichess'e bağlanılamadı. ${i} / ${N} bölüm eklendi.`, true); $('stSend').disabled = false; return; }
+      if (r.status === 401) { try { localStorage.removeItem('li-token'); } catch (e) {} renderStudy(); msg('smsgStudy', 'Lichess oturumun geçersiz. Tekrar giriş yap.', true); return; }
+      if (r.status === 403 || r.status === 404) { msg('smsgStudy', 'Bu çalışma bulunamadı ya da ona bölüm ekleme iznin yok. Kendi oluşturduğun bir çalışmanın adresini yapıştır.', true); $('stSend').disabled = false; return; }
+      if (!r.ok) { msg('smsgStudy', `Lichess bir bölümü kabul etmedi (hata ${r.status}). ${i} / ${N} bölüm eklendi.`, true); $('stSend').disabled = false; return; }
+      msg('smsgStudy', `Gönderiliyor… ${i + 1} / ${N} bölüm`);
+    }
+    $('stSend').disabled = false;
+    $('smsgStudy').classList.remove('bad');
+    $('smsgStudy').innerHTML = `${N} bölüm eklendi${A.length > N ? ` (bir çalışmaya en fazla 64 bölüm sığıyor, kalan ${A.length - N} alıştırma için ikinci bir çalışma aç)` : ''}. <a href="${LI}/study/${id}" target="_blank" rel="noopener">Çalışmayı Lichess'te aç</a>`;
+  }
+  let studySet = '';
+  function renderStudy() {
+    if (!RES) return;
+    const keys = Object.keys(SET_TITLE).filter((k) => setItems(RES, k).length);
+    if (!keys.length) { $('studybox').hidden = true; return; } $('studybox').hidden = false;
+    if (!keys.includes(studySet)) studySet = keys[0];
+    $('stSets').innerHTML = keys.map((k) => `<label class="radio"><input type="radio" name="stset" value="${k}" ${k === studySet ? 'checked' : ''}> ${SET_TITLE[k]} (${setItems(RES, k).length})</label>`).join('');
+    const on = !!liToken();
+    $('stOut').hidden = on; $('stIn').hidden = !on;
+  }
+  $('stSets').addEventListener('change', (e) => { if (e.target.name === 'stset') studySet = e.target.value; });
+  $('stPgn').addEventListener('click', () => downloadPgn(RES, studySet));
+  $('stPgn2').addEventListener('click', () => downloadPgn(RES, studySet));
+  $('stLogin').addEventListener('click', () => liLogin(studySet).catch(() => msg('smsgStudy', 'Lichess girişi bu tarayıcıda başlatılamadı.', true)));
+  $('stLogout').addEventListener('click', liLogout);
+  $('stSend').addEventListener('click', () => liSend(RES, studySet, $('stUrl').value));
 
   // ================= start screen =================
   const TC = {'': 'bullet,blitz,rapid,classical', bullet: 'bullet', blitz: 'blitz', rapid: 'rapid', classical: 'classical'};
   const validUser = (u) => /^[A-Za-z0-9_-]{2,30}$/.test(u);
+  // optional date range, in the user's own time zone (whole days)
+  function range() {
+    const f = $('dfrom').value, t = $('dto').value;
+    const since = f ? new Date(f + 'T00:00:00').getTime() : null, until = t ? new Date(t + 'T23:59:59.999').getTime() : null;
+    return {since, until, f, t, bad: since != null && until != null && since > until};
+  }
+  const fmtDay = (d) => d.split('-').reverse().join('.');
+  const rangeText = (r) => r.f && r.t ? `${fmtDay(r.f)}–${fmtDay(r.t)} arası` : r.f ? `${fmtDay(r.f)} sonrası` : r.t ? `${fmtDay(r.t)} öncesi` : '';
   function exportUrl() {
     const u = $('uname').value.trim(), n = $('ngames').value, t = $('tc').value;
     if (!validUser(u)) return null;
-    return `https://lichess.org/api/games/user/${encodeURIComponent(u)}?max=${n}&rated=true&perfType=${TC[t]}&clocks=true&opening=true`;
+    const r = range(); if (r.bad) return null;
+    return `https://lichess.org/api/games/user/${encodeURIComponent(u)}?max=${n}&rated=true&perfType=${TC[t]}&clocks=true&opening=true` + (r.since ? '&since=' + r.since : '') + (r.until ? '&until=' + r.until : '');
   }
   function refreshLink() {
     const url = exportUrl(); const a = $('dl');
@@ -343,7 +465,7 @@
     const n = +$('ngames').value; const lo = Math.max(1, Math.round(n * 1.6 / 60)), hi = Math.max(2, Math.round(n * 3.2 / 60));
     $('eta').textContent = `Tahmini süre: ${lo}–${hi} dakika (bilgisayarın hızına göre). Analiz senin tarayıcında çalışır; sekmeyi açık tut.`;
   }
-  ['uname', 'ngames', 'tc'].forEach((id) => { $(id).addEventListener('input', refreshLink); $(id).addEventListener('change', refreshLink); });
+  ['uname', 'ngames', 'tc', 'dfrom', 'dto'].forEach((id) => { $(id).addEventListener('input', refreshLink); $(id).addEventListener('change', refreshLink); });
   function toGames(text, u) {
     return splitPgn(text).filter((t) => { const v = (t.match(/^\[Variant "([^"]*)"\]$/m) || [0, 'Standard'])[1]; return v === 'Standard' || v === 'From Position'; })
       .map((t) => { try { return parseGame(t, u); } catch (e) { return null; } }).filter((g) => g && g.color && g.moves.length >= 10);
@@ -369,6 +491,7 @@
     e.preventDefault();
     const u = $('uname').value.trim();
     if (!validUser(u)) { msg('smsg', 'Geçerli bir Lichess kullanıcı adı yaz (harf, rakam, _ ve -).', true); $('uname').focus(); return; }
+    if (range().bad) { msg('smsg', 'Başlangıç tarihi bitiş tarihinden sonra olamaz.', true); $('dfrom').focus(); return; }
     const url = exportUrl(); $('go').disabled = true; msg('smsg', 'Oyunlar Lichess\'ten indiriliyor…');
     let text;
     try { text = await fetchGames(url, (n) => msg('smsg', `Oyunlar Lichess'ten indiriliyor… ${n} / ${$('ngames').value}`)); }
@@ -381,10 +504,11 @@
     }
     $('go').disabled = false;
     const games = toGames(text, u);
-    if (!games.length) { msg('smsg', `${u} için bu tempoda puanlı, en az 10 hamlelik oyun bulunamadı. Tempoyu "Tümü" yapmayı dene.`, true); return; }
+    if (!games.length) { msg('smsg', `${u} için ${rangeText(range()) ? rangeText(range()) + ' ' : ''}bu tempoda puanlı, en az 10 hamlelik oyun bulunamadı. Tempoyu ya da tarihleri genişletmeyi dene.`, true); return; }
     msg('smsg', '');
-    LS.set('last-user', u); history.replaceState(null, '', '?u=' + encodeURIComponent(u) + '&n=' + $('ngames').value + ($('tc').value ? '&tc=' + $('tc').value : ''));
-    runAnalysis(u, games);
+    const rg = range();
+    LS.set('last-user', u); history.replaceState(null, '', '?u=' + encodeURIComponent(u) + '&n=' + $('ngames').value + ($('tc').value ? '&tc=' + $('tc').value : '') + (rg.f ? '&from=' + rg.f : '') + (rg.t ? '&to=' + rg.t : ''));
+    runAnalysis(u, games, rangeText(rg));
   });
   let pgnText = '';
   function takeText(t, label) {
@@ -414,6 +538,8 @@
     $('uname').value = q.get('u') || LS.get('last-user', '');
     if (['50', '100', '200', '500'].includes(q.get('n'))) $('ngames').value = q.get('n');
     if (q.get('tc') && TC[q.get('tc')]) $('tc').value = q.get('tc');
+    if (/^\d{4}-\d\d-\d\d$/.test(q.get('from') || '')) $('dfrom').value = q.get('from');
+    if (/^\d{4}-\d\d-\d\d$/.test(q.get('to') || '')) $('dto').value = q.get('to');
   }
   refreshLink(); renderPlayers();
   $('toStart').addEventListener('click', () => { show('start'); renderPlayers(); });
@@ -639,4 +765,5 @@
     if (e.key === 'ArrowRight') { e.preventDefault(); fwd(); }
   });
   show('start');
+  liCallback().catch(() => {});
 }

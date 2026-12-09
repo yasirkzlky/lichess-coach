@@ -22,7 +22,7 @@ a{color:var(--acc)}
 h1{font-size:clamp(28px,4.4vw,44px);line-height:1.05;margin:0 0 8px;font-weight:800;text-wrap:balance}
 h2{font-size:clamp(22px,3vw,30px);line-height:1.1;margin:0 0 6px;font-weight:800;text-wrap:balance}
 h3{font-size:16px;margin:0 0 10px;font-weight:800}
-.brand{font-weight:800;font-size:15px;letter-spacing:.04em;text-transform:uppercase;color:var(--acc);margin:0 0 10px}
+.brand{font-weight:800;font-size:16px;color:var(--acc);margin:0 0 10px}
 .lede{font-size:18px;color:var(--mut);margin:0 0 24px;max-width:62ch}
 .btn{min-height:44px;padding:8px 16px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer;font-weight:600}
 .btn.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
@@ -39,6 +39,7 @@ h3{font-size:16px;margin:0 0 10px;font-weight:800}
 .field input,.field select{min-height:48px;padding:8px 12px;border-radius:8px;border:1px solid var(--line);background:var(--bg);font-size:17px}
 .row2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .go{min-height:52px;font-size:17px}
+.dates{border:0;padding:0;margin:0;min-width:0}.dates legend{font-weight:600;font-size:14px;padding:0;margin-bottom:6px}.dates legend span{font-weight:400;color:var(--mut)}
 .eta{font-size:13px;color:var(--mut);margin:0}
 .how{display:grid;gap:14px;margin:0;padding:0;list-style:none}
 .how li{display:grid;grid-template-columns:36px 1fr;gap:12px;align-items:start}
@@ -74,6 +75,8 @@ a.off{pointer-events:none;color:var(--mut)}
 .brow i{display:block;height:14px;border-radius:0 4px 4px 0;background:var(--acc)}.brow b{text-align:right;font-variant-numeric:tabular-nums}
 .tbl{width:100%;border-collapse:collapse;font-size:14px}.tbl th,.tbl td{text-align:left;padding:7px 6px;border-bottom:1px solid var(--line)}.tbl .n{text-align:right;font-variant-numeric:tabular-nums}
 .box ul{margin:0;padding-left:1.2em;display:grid;gap:6px}
+.study{margin-bottom:28px}.radios{display:flex;flex-wrap:wrap;gap:8px 18px;margin-bottom:14px}.radio{display:flex;gap:6px;align-items:center;min-height:32px;cursor:pointer}
+.steps{margin:0 0 10px;padding-left:1.2em;display:grid;gap:4px}.sturl{display:flex;gap:8px}.sturl input{flex:1;min-height:44px;padding:8px 12px;border-radius:8px;border:1px solid var(--line);background:var(--bg)}
 
 /* train */
 .ttop{display:flex;flex-wrap:wrap;gap:10px 20px;align-items:center;justify-content:space-between;margin-bottom:10px}
@@ -133,9 +136,15 @@ a.off{pointer-events:none;color:var(--mut)}
       <form id="startForm" class="form" novalidate>
         <div class="field"><label for="uname">Lichess kullanıcı adı</label><input id="uname" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="örnek: chessYsr_00" required></div>
         <div class="row2">
-          <div class="field"><label for="ngames">Oyun sayısı (en son oynananlar)</label><select id="ngames"><option value="50">50</option><option value="100" selected>100</option><option value="200">200</option><option value="500">500</option></select></div>
+          <div class="field"><label for="ngames">Oyun sayısı (en fazla, en yeniden)</label><select id="ngames"><option value="50">50</option><option value="100" selected>100</option><option value="200">200</option><option value="500">500</option></select></div>
           <div class="field"><label for="tc">Tempo</label><select id="tc"><option value="">Tümü</option><option value="bullet">Bullet</option><option value="blitz">Blitz</option><option value="rapid">Rapid</option><option value="classical">Klasik</option></select></div>
         </div>
+        <fieldset class="dates"><legend>Tarih aralığı <span>(isteğe bağlı)</span></legend>
+          <div class="row2">
+            <div class="field"><label for="dfrom">Başlangıç</label><input type="date" id="dfrom"></div>
+            <div class="field"><label for="dto">Bitiş</label><input type="date" id="dto"></div>
+          </div>
+        </fieldset>
         <button class="btn pri go" id="go" type="submit">Analiz et</button>
         <p class="eta" id="eta"></p>
         <p class="msg" id="smsg" role="status" aria-live="polite"></p>
@@ -178,12 +187,30 @@ a.off{pointer-events:none;color:var(--mut)}
 
 <section id="report" class="wrap" hidden>
   <div class="rhead">
-    <div><h2 id="rtitle"></h2><p class="lede" id="rlede" style="margin:0"></p></div>
+    <div><h2 id="rtitle"></h2><p class="score" id="rrange" style="margin:0 0 6px"></p><p class="lede" id="rlede" style="margin:0"></p></div>
     <button class="btn" id="toStart">Yeni analiz</button>
   </div>
   <div class="cards" id="rcards"></div>
   <h3>Çalışma setlerin</h3>
   <div class="sets" id="rsets"></div>
+  <div class="box study" id="studybox" hidden>
+    <h3>Lichess Study'ye aktar</h3>
+    <p class="score" style="margin:0 0 12px">Seçtiğin set Lichess'te bir çalışmaya (study) bölüm bölüm eklenir: her alıştırma bir bölüm; çözüm ana hat, oyunda oynadığın hamle yan varyant olarak gelir.</p>
+    <div class="radios" id="stSets"></div>
+    <div id="stOut">
+      <div class="btns"><button class="btn pri" id="stLogin">Lichess ile giriş yap ve gönder</button><button class="btn" id="stPgn">PGN dosyası indir</button></div>
+      <p class="score" style="margin:10px 0 0">Giriş Lichess'in kendi sayfasında yapılır; şifren bu siteye gelmez ve sadece çalışmalara bölüm ekleme izni istenir. PGN dosyasını da Lichess'te bir çalışmada "Bölüm ekle → PGN" ile yapıştırabilirsin.</p>
+    </div>
+    <div id="stIn" hidden>
+      <ol class="steps">
+        <li>Lichess'te <a href="https://lichess.org/study" target="_blank" rel="noopener">Çalışmalar</a> sayfasında <b>+</b> ile yeni, boş bir çalışma oluştur.</li>
+        <li>Çalışmanın adresini buraya yapıştır ve gönder.</li>
+      </ol>
+      <div class="sturl"><input id="stUrl" placeholder="https://lichess.org/study/AbCd1234" autocapitalize="off" spellcheck="false" aria-label="Lichess çalışma adresi"><button class="btn pri" id="stSend">Gönder</button></div>
+      <div class="btns" style="margin-top:10px"><button class="btn" id="stPgn2">PGN dosyası indir</button><button class="btn" id="stLogout">Lichess bağlantısını kapat</button></div>
+    </div>
+    <p class="msg" id="smsgStudy" role="status" aria-live="polite"></p>
+  </div>
   <div class="grid2">
     <div class="box" id="rphase"></div>
     <div class="box" id="rclock"></div>

@@ -6,20 +6,21 @@ Lichess oyunlarını tarayıcıda Stockfish ile analiz eder, hatalarından kişi
 
 ## Nasıl çalışır
 
-1. Kullanıcı adı, oyun sayısı (50 / 100 / 200 / 500) ve tempo seçilir.
+1. Kullanıcı adı, oyun sayısı (en fazla 50 / 100 / 200 / 500), tempo ve isteğe bağlı tarih aralığı seçilir.
 2. Son puanlı oyunlar Lichess'in herkese açık API'sinden akışla indirilir (`/api/games/user/{kullanıcı}`).
 3. Her pozisyon tarayıcıda çalışan Stockfish 10 (WASM) ile değerlendirilir. Çekirdek sayısına göre 1–4 motor paralel çalışır.
 4. Büyük kayıplar (kazanma olasılığında 15+ puanlık düşüş açılışta, 25+ sonrasında) daha derin incelenir; açıklaması yazılabilen pozisyonlar alıştırma olur.
 5. Rapor: evreye ve kalan süreye göre hata oranı, açılışlara göre puan, aynı pozisyonda tekrar eden hatalar.
 6. Setler: açılış, oyun ortası, oyun sonu ve "kazanılmış oyunu bitir" (motora karşı oynanır).
+7. Her set Lichess Study'ye aktarılabilir: PGN dosyası olarak indirilir ya da Lichess ile giriş yapılıp (OAuth PKCE, sadece `study:write` izni) seçilen çalışmaya bölüm bölüm gönderilir. Bir çalışmaya en fazla 64 bölüm eklenir.
 
-Sunucu yoktur. Oyunlar hiçbir yere gönderilmez; analiz sonuçları ve ilerleme (aralıklı tekrar) tarayıcının `localStorage`'ında tutulur.
+Sunucu yoktur. Oyunlar hiçbir yere gönderilmez; analiz sonuçları, ilerleme (aralıklı tekrar) ve Lichess oturum anahtarı tarayıcının `localStorage`'ında tutulur.
 
 Lichess'e bağlanılamazsa oyunlar PGN dosyası olarak yüklenebilir.
 
 ## Bağlantıyla açma
 
-`?u=kullanici&n=100&tc=blitz` parametreleri formu önceden doldurur. `tc`: `bullet`, `blitz`, `rapid`, `classical` (boşsa hepsi).
+`?u=kullanici&n=100&tc=blitz&from=2026-11-01&to=2026-11-30` parametreleri formu önceden doldurur. `tc`: `bullet`, `blitz`, `rapid`, `classical` (boşsa hepsi). `from` / `to` isteğe bağlıdır.
 
 ## Dosyalar
 
