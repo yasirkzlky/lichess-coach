@@ -39,6 +39,8 @@ h3{font-size:16px;margin:0 0 10px;font-weight:800}
 .field input,.field select{min-height:48px;padding:8px 12px;border-radius:8px;border:1px solid var(--line);background:var(--bg);font-size:17px}
 .row2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .go{min-height:52px;font-size:17px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:2px}.chip{min-height:32px;padding:2px 12px;border-radius:16px;border:1px solid var(--line);background:var(--bg);cursor:pointer;font-size:14px}.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.row2{align-items:start}
 .dates{border:0;padding:0;margin:0;min-width:0}.dates legend{font-weight:600;font-size:14px;padding:0;margin-bottom:6px}.dates legend span{font-weight:400;color:var(--mut)}
 .eta{font-size:13px;color:var(--mut);margin:0}
 .how{display:grid;gap:14px;margin:0;padding:0;list-style:none}
@@ -136,7 +138,7 @@ a.off{pointer-events:none;color:var(--mut)}
       <form id="startForm" class="form" novalidate>
         <div class="field"><label for="uname">Lichess kullanıcı adı</label><input id="uname" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="örnek: chessYsr_00" required></div>
         <div class="row2">
-          <div class="field"><label for="ngames">Oyun sayısı (en fazla, en yeniden)</label><select id="ngames"><option value="50">50</option><option value="100" selected>100</option><option value="200">200</option><option value="500">500</option></select></div>
+          <div class="field"><label for="ngames">Oyun sayısı (en fazla, en yeniden)</label><input type="number" id="ngames" min="10" max="1000" step="1" value="100" inputmode="numeric"><div class="chips" id="chips" aria-label="Hazır sayılar"><button type="button" class="chip" data-n="50">50</button><button type="button" class="chip" data-n="100">100</button><button type="button" class="chip" data-n="200">200</button><button type="button" class="chip" data-n="500">500</button></div></div>
           <div class="field"><label for="tc">Tempo</label><select id="tc"><option value="">Tümü</option><option value="bullet">Bullet</option><option value="blitz">Blitz</option><option value="rapid">Rapid</option><option value="classical">Klasik</option></select></div>
         </div>
         <fieldset class="dates"><legend>Tarih aralığı <span>(isteğe bağlı)</span></legend>

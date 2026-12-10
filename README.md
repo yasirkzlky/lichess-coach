@@ -6,7 +6,7 @@ Lichess oyunlarını tarayıcıda Stockfish ile analiz eder, hatalarından kişi
 
 ## Nasıl çalışır
 
-1. Kullanıcı adı, oyun sayısı (en fazla 50 / 100 / 200 / 500), tempo ve isteğe bağlı tarih aralığı seçilir.
+1. Kullanıcı adı, oyun sayısı (10–1.000, hazır seçenekler 50 / 100 / 200 / 500), tempo ve isteğe bağlı tarih aralığı seçilir.
 2. Son puanlı oyunlar Lichess'in herkese açık API'sinden akışla indirilir (`/api/games/user/{kullanıcı}`).
 3. Her pozisyon tarayıcıda çalışan Stockfish 10 (WASM) ile değerlendirilir. Çekirdek sayısına göre 1–4 motor paralel çalışır.
 4. Büyük kayıplar (kazanma olasılığında 15+ puanlık düşüş açılışta, 25+ sonrasında) daha derin incelenir; açıklaması yazılabilen pozisyonlar alıştırma olur.

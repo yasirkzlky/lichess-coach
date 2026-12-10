@@ -445,6 +445,8 @@
   // ================= start screen =================
   const TC = {'': 'bullet,blitz,rapid,classical', bullet: 'bullet', blitz: 'blitz', rapid: 'rapid', classical: 'classical'};
   const validUser = (u) => /^[A-Za-z0-9_-]{2,30}$/.test(u);
+  const NMAX = 1000;
+  const count = () => { const v = Math.round(+$('ngames').value); return v >= 10 && v <= NMAX ? v : null; };
   // optional date range, in the user's own time zone (whole days)
   function range() {
     const f = $('dfrom').value, t = $('dto').value;
@@ -454,17 +456,21 @@
   const fmtDay = (d) => d.split('-').reverse().join('.');
   const rangeText = (r) => r.f && r.t ? `${fmtDay(r.f)}–${fmtDay(r.t)} arası` : r.f ? `${fmtDay(r.f)} sonrası` : r.t ? `${fmtDay(r.t)} öncesi` : '';
   function exportUrl() {
-    const u = $('uname').value.trim(), n = $('ngames').value, t = $('tc').value;
-    if (!validUser(u)) return null;
+    const u = $('uname').value.trim(), n = count(), t = $('tc').value;
+    if (!validUser(u) || !n) return null;
     const r = range(); if (r.bad) return null;
     return `https://lichess.org/api/games/user/${encodeURIComponent(u)}?max=${n}&rated=true&perfType=${TC[t]}&clocks=true&opening=true` + (r.since ? '&since=' + r.since : '') + (r.until ? '&until=' + r.until : '');
   }
   function refreshLink() {
     const url = exportUrl(); const a = $('dl');
     if (url) { a.href = url; a.removeAttribute('aria-disabled'); a.classList.remove('off'); } else { a.removeAttribute('href'); a.setAttribute('aria-disabled', 'true'); a.classList.add('off'); }
-    const n = +$('ngames').value; const lo = Math.max(1, Math.round(n * 1.6 / 60)), hi = Math.max(2, Math.round(n * 3.2 / 60));
+    const n = count();
+    document.querySelectorAll('.chip').forEach((c) => c.setAttribute('aria-pressed', String(+c.dataset.n === n)));
+    if (!n) { $('eta').textContent = `Oyun sayısı 10 ile ${NMAX.toLocaleString('tr-TR')} arasında olmalı.`; return; }
+    const lo = Math.max(1, Math.round(n * 1.6 / 60)), hi = Math.max(2, Math.round(n * 3.2 / 60));
     $('eta').textContent = `Tahmini süre: ${lo}–${hi} dakika (bilgisayarın hızına göre). Analiz senin tarayıcında çalışır; sekmeyi açık tut.`;
   }
+  $('chips').addEventListener('click', (e) => { const c = e.target.closest('.chip'); if (c) { $('ngames').value = c.dataset.n; refreshLink(); } });
   ['uname', 'ngames', 'tc', 'dfrom', 'dto'].forEach((id) => { $(id).addEventListener('input', refreshLink); $(id).addEventListener('change', refreshLink); });
   function toGames(text, u) {
     return splitPgn(text).filter((t) => { const v = (t.match(/^\[Variant "([^"]*)"\]$/m) || [0, 'Standard'])[1]; return v === 'Standard' || v === 'From Position'; })
@@ -489,12 +495,14 @@
   function msg(id, text, bad) { const el = $(id); el.textContent = text; el.classList.toggle('bad', !!bad); }
   $('startForm').addEventListener('submit', async (e) => {
     e.preventDefault();
+    if (typeof Chess === 'undefined') { msg('smsg', 'Gerekli dosyalar yüklenemedi (jsDelivr). İnternet bağlantını kontrol edip sayfayı yenile.', true); return; }
     const u = $('uname').value.trim();
     if (!validUser(u)) { msg('smsg', 'Geçerli bir Lichess kullanıcı adı yaz (harf, rakam, _ ve -).', true); $('uname').focus(); return; }
+    if (!count()) { msg('smsg', `Oyun sayısı 10 ile ${NMAX.toLocaleString('tr-TR')} arasında bir sayı olmalı.`, true); $('ngames').focus(); return; }
     if (range().bad) { msg('smsg', 'Başlangıç tarihi bitiş tarihinden sonra olamaz.', true); $('dfrom').focus(); return; }
     const url = exportUrl(); $('go').disabled = true; msg('smsg', 'Oyunlar Lichess\'ten indiriliyor…');
     let text;
-    try { text = await fetchGames(url, (n) => msg('smsg', `Oyunlar Lichess'ten indiriliyor… ${n} / ${$('ngames').value}`)); }
+    try { text = await fetchGames(url, (n) => msg('smsg', `Oyunlar Lichess'ten indiriliyor… ${n} / ${count()}`)); }
     catch (err) {
       $('go').disabled = false;
       if (err.message === 'nouser') msg('smsg', `Lichess'te "${u}" adlı bir kullanıcı bulunamadı.`, true);
@@ -507,7 +515,7 @@
     if (!games.length) { msg('smsg', `${u} için ${rangeText(range()) ? rangeText(range()) + ' ' : ''}bu tempoda puanlı, en az 10 hamlelik oyun bulunamadı. Tempoyu ya da tarihleri genişletmeyi dene.`, true); return; }
     msg('smsg', '');
     const rg = range();
-    LS.set('last-user', u); history.replaceState(null, '', '?u=' + encodeURIComponent(u) + '&n=' + $('ngames').value + ($('tc').value ? '&tc=' + $('tc').value : '') + (rg.f ? '&from=' + rg.f : '') + (rg.t ? '&to=' + rg.t : ''));
+    LS.set('last-user', u); history.replaceState(null, '', '?u=' + encodeURIComponent(u) + '&n=' + count() + ($('tc').value ? '&tc=' + $('tc').value : '') + (rg.f ? '&from=' + rg.f : '') + (rg.t ? '&to=' + rg.t : ''));
     runAnalysis(u, games, rangeText(rg));
   });
   let pgnText = '';
@@ -521,11 +529,12 @@
   dz.addEventListener('drop', (e) => { e.preventDefault(); dz.classList.remove('over'); const f = e.dataTransfer.files[0]; if (f) f.text().then((t) => takeText(t, f.name)); });
   $('paste').addEventListener('input', () => takeText($('paste').value, 'Yapıştırılan metin'));
   $('goFile').addEventListener('click', () => {
+    if (typeof Chess === 'undefined') { msg('fileinfo', 'Gerekli dosyalar yüklenemedi (jsDelivr). İnternet bağlantını kontrol edip sayfayı yenile.', true); return; }
     const u = $('uname').value.trim(); if (!validUser(u)) { msg('fileinfo', 'Önce yukarıya Lichess kullanıcı adını yaz.', true); $('uname').focus(); return; }
     const games = toGames(pgnText, u);
     if (!games.length) { msg('fileinfo', `Dosyada ${u} kullanıcısının oyunu bulunamadı. Kullanıcı adını kontrol et.`, true); return; }
     LS.set('last-user', u);
-    runAnalysis(u, games.slice(0, 500));
+    runAnalysis(u, games.slice(0, count() || NMAX));
   });
   $('cancel').addEventListener('click', () => { cancel = true; pool.queue.length = 0; pool.engines.forEach((e) => e.stop()); show('start'); });
   function renderPlayers() {
@@ -536,7 +545,7 @@
   {
     const q = new URLSearchParams(location.search);
     $('uname').value = q.get('u') || LS.get('last-user', '');
-    if (['50', '100', '200', '500'].includes(q.get('n'))) $('ngames').value = q.get('n');
+    const qn = Math.round(+q.get('n')); if (qn >= 10 && qn <= NMAX) $('ngames').value = qn;
     if (q.get('tc') && TC[q.get('tc')]) $('tc').value = q.get('tc');
     if (/^\d{4}-\d\d-\d\d$/.test(q.get('from') || '')) $('dfrom').value = q.get('from');
     if (/^\d{4}-\d\d-\d\d$/.test(q.get('to') || '')) $('dto').value = q.get('to');
