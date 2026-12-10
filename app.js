@@ -507,7 +507,7 @@
       $('go').disabled = false;
       if (err.message === 'nouser') msg('smsg', `Lichess'te "${u}" adlı bir kullanıcı bulunamadı.`, true);
       else if (err.message === 'rate') msg('smsg', 'Lichess şu an çok fazla istek aldığını söylüyor. Bir dakika bekleyip tekrar dene.', true);
-      else { msg('smsg', 'Lichess\'e bağlanılamadı. Aşağıdaki "Dosyayla yükle" bölümünden oyunlarını indirip yükleyebilirsin.', true); $('filebox').open = true; }
+      else { msg('smsg', 'Lichess\'e bağlanılamadı. "Dosyayla yükle" bölümünden oyunlarını indirip yükleyebilirsin.', true); $('filebox').open = true; $('filebox').scrollIntoView({block: 'nearest', behavior: reduce ? 'auto' : 'smooth'}); }
       return;
     }
     $('go').disabled = false;
@@ -522,6 +522,7 @@
   function takeText(t, label) {
     pgnText = t; const n = splitPgn(t).length; msg('fileinfo', n ? `${label}: ${n} oyun bulundu.` : 'Bu dosyada oyun bulunamadı.', !n); $('goFile').disabled = !n;
   }
+  $('toFile').addEventListener('click', () => { const d = $('filebox'); d.open = true; d.scrollIntoView({block: 'start', behavior: reduce ? 'auto' : 'smooth'}); d.querySelector('summary').focus({preventScroll: true}); });
   $('file').addEventListener('change', () => { const f = $('file').files[0]; if (f) f.text().then((t) => takeText(t, f.name)); });
   const dz = $('drop');
   dz.addEventListener('dragover', (e) => { e.preventDefault(); dz.classList.add('over'); });
