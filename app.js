@@ -577,7 +577,14 @@
     $('tscore').textContent = `${s} / ${A.length} ${SET === 'convert' ? 'bitirildi' : 'çözüldü'}`;
   }
   $('ttabs').addEventListener('click', (e) => { const t = e.target.closest('.tab'); if (!t) return; filter = t.dataset.k; list = tabList(filter); if (!list.length) { filter = 'all'; list = setAll(); } idx = 0; renderTabs(); load(); });
-  function fb(cls, html) { const f = $('fb'); f.className = 'fb show ' + cls; f.innerHTML = html; }
+  function fb(cls, html) {
+    const f = $('fb'); f.className = 'fb show ' + cls; f.innerHTML = html;
+    // on a phone the panel sits under the board: bring new feedback into view, moving as little as possible
+    if (window.matchMedia('(max-width: 760px)').matches) {
+      const r = f.getBoundingClientRect(), over = r.top + Math.min(r.height, 120) + 16 - window.innerHeight;
+      if (over > 0) window.scrollBy({top: over, behavior: reduce ? 'auto' : 'smooth'});
+    }
+  }
   function hideCard() { $('donecard').hidden = true; }
   function doneCard(title, kind) { const c = $('donecard'); $('donetitle').textContent = title; c.className = 'donecard ' + (kind || ''); c.hidden = false; $('doneNext').textContent = idx >= list.length - 1 ? 'Baştan başla ↺' : 'Sonraki →'; }
   function snap(lm) { hist = hist.slice(0, hi + 1); hist.push({fen: game.fen(), last: lm}); hi = hist.length - 1; }
@@ -773,6 +780,12 @@
     if (e.key === 'ArrowLeft') { e.preventDefault(); back(); }
     if (e.key === 'ArrowRight') { e.preventDefault(); fwd(); }
   });
-  show('start');
+  // "more below" button: visible while there is content under the fold
+  const more = $('moreBtn');
+  const updMore = () => { const left = document.documentElement.scrollHeight - (window.scrollY + window.innerHeight); more.hidden = left < 120 || !$('work').hidden; };
+  window.addEventListener('scroll', updMore, {passive: true}); window.addEventListener('resize', updMore);
+  if (window.ResizeObserver) new ResizeObserver(updMore).observe(document.body);
+  more.addEventListener('click', () => window.scrollBy({top: Math.round(window.innerHeight * 0.8), behavior: reduce ? 'auto' : 'smooth'}));
+  show('start'); updMore();
   liCallback().catch(() => {});
 }
