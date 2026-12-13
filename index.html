@@ -78,7 +78,12 @@ a.off{pointer-events:none;color:var(--mut)}
 .brow i{display:block;height:14px;border-radius:0 4px 4px 0;background:var(--acc)}.brow b{text-align:right;font-variant-numeric:tabular-nums}
 .tbl{width:100%;border-collapse:collapse;font-size:14px}.tbl th,.tbl td{text-align:left;padding:7px 6px;border-bottom:1px solid var(--line)}.tbl .n{text-align:right;font-variant-numeric:tabular-nums}
 .box ul{margin:0;padding-left:1.2em;display:grid;gap:6px}
-.study{margin-bottom:28px}.radios{display:flex;flex-wrap:wrap;gap:8px 18px;margin-bottom:14px}.radio{display:flex;gap:6px;align-items:center;min-height:32px;cursor:pointer}
+.study{margin-bottom:28px}
+.themes{margin-bottom:28px}.week{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:12px 0 6px}
+.week label{font-weight:700}.week select{min-height:44px;font:inherit;padding:6px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);max-width:100%}
+.week a.btn{display:inline-flex;align-items:center;text-decoration:none}
+.tbl .tb{text-align:right;white-space:nowrap}.tbl .tb .btn{min-height:36px;padding:4px 12px;font-size:14px}
+.thnote{margin:6px 0 0;font-weight:600;color:var(--acc)}.radios{display:flex;flex-wrap:wrap;gap:8px 18px;margin-bottom:14px}.radio{display:flex;gap:6px;align-items:center;min-height:32px;cursor:pointer}
 .steps{margin:0 0 10px;padding-left:1.2em;display:grid;gap:4px}.sturl{display:flex;gap:8px}.sturl input{flex:1;min-height:44px;padding:8px 12px;border-radius:8px;border:1px solid var(--line);background:var(--bg)}
 
 /* train */
@@ -218,6 +223,20 @@ a.off{pointer-events:none;color:var(--mut)}
   <div class="cards" id="rcards"></div>
   <h3>Çalışma setlerin</h3>
   <div class="sets" id="rsets"></div>
+  <div class="box themes" id="themebox" hidden>
+    <h3>Temalar: haftalık bulmaca planın</h3>
+    <p class="score" style="margin:0">Hafta içi seçtiğin temanın bulmacalarını Lichess'te çöz; hafta sonu aynı temanın kendi oyunlarında geçtiği pozisyonlarla kontrol et.</p>
+    <div class="week">
+      <label for="wkTheme">Haftanın teması</label>
+      <select id="wkTheme"></select>
+      <a class="btn" id="wkLichess" target="_blank" rel="noopener">Lichess'te bu temayı çöz ↗</a>
+      <button class="btn pri" id="wkCheck">Hafta sonu kontrolü</button>
+    </div>
+    <p class="score" id="wkInfo" style="margin:0 0 12px"></p>
+    <h3 style="margin-top:18px">Oyunlarındaki taktikler, temaya göre</h3>
+    <table class="tbl"><thead><tr><th>Tema</th><th class="n">Düştüğün</th><th class="n">Kaçırdığın</th><th class="tb"></th></tr></thead><tbody id="themeRows"></tbody></table>
+    <p class="score" style="margin:10px 0 0"><b>Düştüğün:</b> senin hamlenden sonra rakibin sana uyguladığı taktik. <b>Kaçırdığın:</b> oynayabileceğin ama oynamadığın taktik. Temalar Lichess'in bulmaca etiketleyicisinin kurallarıyla, alıştırmalarındaki motor varyantlarından çıkarılır. Bir pozisyonda birden fazla tema olabilir. <a href="https://lichess.org/training/dashboard/30" target="_blank" rel="noopener">Lichess bulmaca panon ↗</a></p>
+  </div>
   <div class="box study" id="studybox" hidden>
     <h3>Lichess Study'ye aktar</h3>
     <p class="score" style="margin:0 0 12px">Seçtiğin set Lichess'te bir çalışmaya (study) bölüm bölüm eklenir: her alıştırma bir bölüm; çözüm ana hat, oyunda oynadığın hamle yan varyant olarak gelir.</p>
@@ -268,6 +287,7 @@ a.off{pointer-events:none;color:var(--mut)}
     <div class="panel" aria-live="polite">
       <div class="meta"><span id="tnum"></span><span id="tinfo"></span></div>
       <p class="q" id="tq"></p>
+      <p class="thnote" id="tthm" hidden></p>
       <p class="lastmv" id="tlast"></p>
       <p class="ev" id="tev"></p>
       <div class="btns"><button class="btn" id="hintBtn">İpucu</button><button class="btn" id="solBtn">Çözümü göster</button><button class="btn" id="resetBtn">Sıfırla</button></div>
@@ -282,6 +302,7 @@ a.off{pointer-events:none;color:var(--mut)}
 <button type="button" class="more" id="moreBtn" hidden aria-label="Aşağı kaydır"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"/></svg><span>Devamı aşağıda</span></button>
 
 <script src="https://cdn.jsdelivr.net/npm/chess.js@0.10.3/chess.js"></script>
+<script src="themes.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

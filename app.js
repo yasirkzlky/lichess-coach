@@ -215,6 +215,7 @@
     if (acc.length > 3) return null;
     const ex = {id: g.id + '-' + ply, set, fen, prev_fen: ply > 0 ? g.fens[ply - 1] : null,
       last: ply > 0 ? [g.moves[ply - 1].from, g.moves[ply - 1].to] : null, last_san: ply > 0 ? g.moves[ply - 1].san : '',
+      last_uci: ply > 0 ? g.moves[ply - 1].from + g.moves[ply - 1].to + (g.moves[ply - 1].promotion || '') : null,
       side: me === 'w' ? 'white' : 'black', move_no: Math.floor(ply / 2) + 1, opening: g.opening, date: g.date, game: g.id,
       accept: acc.map((t) => t.pv[0]), best_pv: best.pv.slice(0, 8), best_cp: best.cp, played_uci: played.uci, played_san: mv.san,
       played_pv: played.pv.slice(0, 7), played_cp: played.cp, theme: best.cp >= 150 ? 'A' : 'B'};
@@ -222,6 +223,7 @@
     ex.hint = e.hint; ex.explain = e.explain; ex.accept_san = acc.map((t) => sanLine(fen, t.pv, 1)[0]);
     ex.best_line = lineText(fen, best.pv, 6); ex.refute_line = lineText(fen, played.pv, 6);
     ex.swing = Math.min(best.cp, 1500) - Math.max(played.cp, -1500);
+    themesOf(ex);
     return ex;
   }
 
@@ -284,6 +286,48 @@
     openReport(res);
   }
 
+  // ================= Lichess puzzle themes =================
+  // missed: the tactic the player had and did not play; fell: the tactic the opponent got after the player's move
+  const TH = [['hangingPiece', 'Askıda taş'], ['capturingDefender', 'Savunmayı baltala'], ['pin', 'Açmaz'], ['fork', 'Çatal'], ['skewer', 'Şiş'],
+    ['discoveredAttack', 'Açarak saldırı'], ['trappedPiece', 'Tuzağa düşmüş taş'], ['sacrifice', 'Feda'], ['discoveredCheck', 'Açarak şah'],
+    ['deflection', 'Saptırma'], ['attraction', 'Cezbetme'], ['collinearMove', 'Doğrusal hamle'], ['intermezzo', 'Ara hamle'], ['clearance', 'Kare boşaltma'],
+    ['xRayAttack', 'X-ray saldırısı'], ['interference', 'Yol kesme'], ['zugzwang', 'Zugzwang'], ['exposedKing', 'Açıkta şah'], ['mateIn1', '1 hamlede mat'], ['mateIn2', '2 hamlede mat']];
+  const THN = Object.fromEntries(TH);
+  function themesOf(ex) {
+    if (ex.th || typeof Themes === 'undefined' || ex.set === 'convert') return ex.th || null;
+    const th = {missed: [], fell: []};
+    try {
+      if (ex.best_cp >= 200 && ex.prev_fen && ex.last) th.missed = Themes.tag(ex.prev_fen, [ex.last_uci || ex.last[0] + ex.last[1]].concat(Themes.cut(ex.fen, ex.best_pv)));
+      if (ex.played_cp <= -200 && ex.played_pv.length > 1) {
+        const c = new Chess(ex.fen), u = ex.played_uci; c.move({from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] || 'q'});
+        th.fell = Themes.tag(ex.fen, [u].concat(Themes.cut(c.fen(), ex.played_pv.slice(1))));
+      }
+    } catch (e) { /* this one gets no themes */ }
+    ex.th = th; return th;
+  }
+  const hasTh = (ex, k, kind) => { const t = themesOf(ex); if (!t) return false; return kind ? t[kind].includes(k) : t.missed.includes(k) || t.fell.includes(k); };
+  function renderThemes(res) {
+    const ex = res.exercises;
+    if (typeof Themes === 'undefined' || !ex.length) { $('themebox').hidden = true; return; }
+    const fresh = ex.some((e) => !e.th); ex.forEach(themesOf); if (fresh) saveResult(res);
+    const rows = TH.map(([k, n]) => [k, n, ex.filter((e) => hasTh(e, k, 'fell')).length, ex.filter((e) => hasTh(e, k, 'missed')).length]).filter((r) => r[2] + r[3] > 0).sort((a, b) => (b[2] + b[3]) - (a[2] + a[3]));
+    $('themeRows').innerHTML = rows.length ? rows.map(([k, n, f, m]) => `<tr><td>${esc(n)}</td><td class="n">${f}</td><td class="n">${m}</td><td class="tb"><button class="btn" data-th="${k}">Kontrol et</button></td></tr>`).join('')
+      : '<tr><td colspan="4">Bu analizdeki alıştırmalarda temalı bir taktik çıkmadı.</td></tr>';
+    const cur = LS.get('week-theme', 'hangingPiece');
+    $('wkTheme').innerHTML = TH.map(([k, n]) => `<option value="${k}"${k === cur ? ' selected' : ''}>${esc(n)}</option>`).join('');
+    weekInfo(); $('themebox').hidden = false;
+  }
+  function weekInfo() {
+    const k = $('wkTheme').value, ex = RES.exercises, f = ex.filter((e) => hasTh(e, k, 'fell')).length, m = ex.filter((e) => hasTh(e, k, 'missed')).length;
+    $('wkLichess').href = 'https://lichess.org/training/' + k; $('wkCheck').disabled = !(f + m);
+    $('wkInfo').textContent = k === 'zugzwang' ? 'Zugzwang kendi oyunlarından otomatik çıkarılamıyor. Hafta sonu kontrolü için Lichess\'te bu hafta yanlış yaptığın bulmacaları tekrar et.'
+      : f + m ? `Hafta sonu kontrolü: kendi oyunlarından ${f + m} pozisyon (${[m ? m + ' tanesinde bu taktiği kaçırmışsın' : '', f ? f + ' tanesinde rakip sana uygulamış' : ''].filter(Boolean).join(', ')}).`
+      : 'Bu analizdeki oyunlarında bu temadan pozisyon çıkmadı. Hafta sonu kontrolü için Lichess\'te bu hafta yanlış yaptığın bulmacaları tekrar et.';
+  }
+  $('wkTheme').addEventListener('change', () => { LS.set('week-theme', $('wkTheme').value); weekInfo(); });
+  $('wkCheck').addEventListener('click', () => openTheme($('wkTheme').value));
+  $('themeRows').addEventListener('click', (e) => { const b = e.target.closest('[data-th]'); if (b) openTheme(b.dataset.th); });
+
   // ================= report =================
   function stats(games, exs, conv) {
     const S = {games: games.length, win: 0, draw: 0, loss: 0, white: [0, 0], black: [0, 0], blunders: 0, mistakes: 0, moves: 0, phase: {}, clock: {}, openings: {}, repeat: [], unconverted: conv.length};
@@ -328,7 +372,7 @@
     const n = (k) => res.exercises.filter((e) => e.set === k).length;
     const sets = [['opening', 'Açılış hataları', 'İlk 12 hamlede yaptığın hatalar'], ['middlegame', 'Oyun ortası', 'Oyunu çeviren taktik anlar'], ['endgame', 'Oyun sonu', 'Teknik ve hesap hataları'], ['convert', 'Kazanılmış oyunu bitir', 'Önde olup kazanamadığın pozisyonlar, motora karşı']];
     $('rsets').innerHTML = sets.map(([k, t, d]) => { const c = k === 'convert' ? res.convert.length : n(k); return `<button class="setcard" data-set="${k}" ${c ? '' : 'disabled'}><b>${t}</b><span>${d}</span><em>${c} alıştırma</em></button>`; }).join('');
-    renderStudy(); msg('smsgStudy', '');
+    renderStudy(); msg('smsgStudy', ''); renderThemes(res);
     show('report');
   }
 
@@ -574,11 +618,19 @@
     $('tsetname').textContent = {opening: 'Açılış hataları', middlegame: 'Oyun ortası', endgame: 'Oyun sonu', convert: 'Kazanılmış oyunu bitir'}[k];
     show('train'); renderTabs(); load();
   }
-  function setAll() { return SET === 'convert' ? RES.convert : RES.exercises.filter((e) => e.set === SET); }
-  function tabList(k) { const A = setAll(); if (k === 'due') return A.filter((e) => due(e.id)); if (k === 'hard') return A.filter((e) => hard(e.id)); if (k === 'A' || k === 'B') return A.filter((e) => e.theme === k); return A; }
+  let THEME = '';
+  function openTheme(k) {
+    SET = 'theme'; THEME = k; loadProgress(RES.player);
+    list = setAll(); idx = 0; filter = 'all'; if (!list.length) return;
+    $('englabel').textContent = 'Doğru hamle okları ve değerlendirme';
+    $('tsetname').textContent = 'Tema kontrolü: ' + THN[k];
+    show('train'); renderTabs(); load();
+  }
+  function setAll() { return SET === 'convert' ? RES.convert : SET === 'theme' ? RES.exercises.filter((e) => hasTh(e, THEME)) : RES.exercises.filter((e) => e.set === SET); }
+  function tabList(k) { const A = setAll(); if (k === 'missed' || k === 'fell') return A.filter((e) => hasTh(e, THEME, k)); if (k === 'due') return A.filter((e) => due(e.id)); if (k === 'hard') return A.filter((e) => hard(e.id)); if (k === 'A' || k === 'B') return A.filter((e) => e.theme === k); return A; }
   function renderTabs() {
-    const keys = ['all'].concat(SET === 'convert' ? [] : ['A', 'B'], ['due', 'hard']);
-    const nm = {all: 'Tümü', A: 'Rakibin hatasını cezalandır', B: 'Hamleden önce kontrol', due: 'Tekrar zamanı', hard: 'Zorlandıklarım'};
+    const keys = ['all'].concat(SET === 'convert' ? [] : SET === 'theme' ? ['missed', 'fell'] : ['A', 'B'], ['due', 'hard']);
+    const nm = {all: 'Tümü', A: 'Rakibin hatasını cezalandır', B: 'Hamleden önce kontrol', missed: 'Kaçırdığın', fell: 'Düştüğün', due: 'Tekrar zamanı', hard: 'Zorlandıklarım'};
     $('ttabs').innerHTML = keys.map((k) => { const n = tabList(k).length; return (!n && k !== 'all' && filter !== k) ? '' : `<button class="tab${k === 'due' || k === 'hard' ? ' rev' : ''}" data-k="${k}" aria-pressed="${k === filter}">${nm[k]} (${n})</button>`; }).join('');
     const A = setAll(); const s = A.filter((e) => SET === 'convert' ? prog[e.id] && prog[e.id].won : solved(e.id)).length;
     $('tscore').textContent = `${s} / ${A.length} ${SET === 'convert' ? 'bitirildi' : 'çözüldü'}`;
@@ -606,6 +658,9 @@
     $('tnum').textContent = `${idx + 1} / ${list.length}`;
     $('tinfo').textContent = (ex.opening || '').split(':')[0] + ' · ' + ex.date;
     $('tq').textContent = SET === 'convert' ? `${me === 'w' ? 'Beyaz' : 'Siyah'} oynar. Oyunda burada önde olmana rağmen ${ex.result === 'draw' ? 'berabere kaldın' : 'kaybettin'}. Oyunu bitir.` : `${me === 'w' ? 'Beyaz' : 'Siyah'} oynar (${ex.move_no}. hamle). En iyi hamle ne?`;
+    const tn = $('tthm');
+    if (SET === 'theme') { tn.hidden = false; tn.textContent = hasTh(ex, THEME, 'missed') ? `Tema: ${THN[THEME]}. Bu pozisyonda bu temayla bir kazanç var: bul.` : `Tema: ${THN[THEME]}. Dikkat: yanlış bir hamle rakibe bu taktiği açar. Hamleden önce kontrol et.`; }
+    else tn.hidden = true;
     $('tlast').innerHTML = ex.last_san ? 'Rakibin son hamlesi: <b>' + escf(ex.last_san) + '</b>' : '';
     $('tlinks').innerHTML = `<a href="https://lichess.org/${encodeURIComponent(ex.game)}" target="_blank" rel="noopener">Oyunun kendisi</a><a href="https://lichess.org/analysis/${ex.fen.replace(/ /g, '_')}?color=${ex.side}" target="_blank" rel="noopener">Lichess analiz tahtası</a>`;
     $('fb').className = 'fb'; $('tev').textContent = SET === 'convert' ? fmt(ex.eval) : '';
@@ -675,7 +730,13 @@
   }
   function solutionHtml(ex, head) {
     return `<h3>${head}</h3><p>${escf(ex.explain)}</p>` + (ex.accept_san.length > 1 ? `<p>Kabul edilen hamleler: <b>${ex.accept_san.map(escf).join(', ')}</b></p>` : '') +
-      `<p>Motor: <b>${escf(ex.best_line)}</b> (${ex.best_cp >= 9000 ? 'mat' : fmt(ex.best_cp / 100)})</p><p>Oyunda: <b>${escf(ex.refute_line)}</b> (${ex.played_cp <= -9000 ? 'mat' : fmt(ex.played_cp / 100)})</p>`;
+      `<p>Motor: <b>${escf(ex.best_line)}</b> (${ex.best_cp >= 9000 ? 'mat' : fmt(ex.best_cp / 100)})</p><p>Oyunda: <b>${escf(ex.refute_line)}</b> (${ex.played_cp <= -9000 ? 'mat' : fmt(ex.played_cp / 100)})</p>` + themeLine(ex);
+  }
+  function themeLine(ex) {
+    const t = themesOf(ex); if (!t) return '';
+    const nm = (a) => a.filter((k) => THN[k]).map((k) => THN[k]);
+    const parts = [nm(t.missed).length ? 'senin kaçırdığın ' + nm(t.missed).join(', ') : '', nm(t.fell).length ? 'rakibin sana uyguladığı ' + nm(t.fell).join(', ') : ''].filter(Boolean);
+    return parts.length ? `<p>Temalar: ${esc(parts.join(' · '))}</p>` : '';
   }
   async function userMove(from, to) {
     const ex = list[idx]; sel = null; marks = {}; const t = tok;
