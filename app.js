@@ -559,12 +559,16 @@
   // ================= training =================
   let SET = '', list = [], idx = 0, filter = 'all', game = null, me = 'w', sel = null, state = 'play', tries = 0, helped = false, recorded = false;
   let line = [], lineAt = 0, hist = [], hi = 0, moved = false, timer = null, tok = 0;
+  // switch: arrows for the right moves and an evaluation bar; curEv is the evaluation from the player's side, in pawns
+  let ENG = !!LS.get('eng', false), curEv = null;
+  const cpEv = (cp) => cp == null ? null : cp >= 9000 ? 99.9 : cp <= -9000 ? -99.9 : cp / 100;
   const viewing = () => hi < hist.length - 1;
   function stopAll() { if (timer) { clearTimeout(timer); timer = null; } if (coach && coach.job) coach.stop(); }
   function openSet(k) {
     SET = k; loadProgress(RES.player);
     const all = k === 'convert' ? RES.convert : RES.exercises.filter((e) => e.set === k);
     list = all; idx = 0; filter = 'all';
+    $('englabel').textContent = k === 'convert' ? 'Değerlendirme çubuğu' : 'Doğru hamle okları ve değerlendirme';
     $('tsetname').textContent = {opening: 'Açılış hataları', middlegame: 'Oyun ortası', endgame: 'Oyun sonu', convert: 'Kazanılmış oyunu bitir'}[k];
     show('train'); renderTabs(); load();
   }
@@ -588,14 +592,15 @@
   }
   function hideCard() { $('donecard').hidden = true; }
   function doneCard(title, kind) { const c = $('donecard'); $('donetitle').textContent = title; c.className = 'donecard ' + (kind || ''); c.hidden = false; $('doneNext').textContent = idx >= list.length - 1 ? 'Baştan başla ↺' : 'Sonraki →'; }
-  function snap(lm) { hist = hist.slice(0, hi + 1); hist.push({fen: game.fen(), last: lm}); hi = hist.length - 1; }
-  function play(uci) { const m = game.move({from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] || 'q'}); if (m) snap([m.from, m.to]); return m; }
+  function snap(lm) { hist = hist.slice(0, hi + 1); hist.push({fen: game.fen(), last: lm, ev: curEv}); hi = hist.length - 1; }
+  function play(uci, ev) { if (ev !== undefined) curEv = ev; const m = game.move({from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] || 'q'}); if (m) snap([m.from, m.to]); return m; }
   // soft: the same exercise again after a wrong move (keeps the attempt count)
   function load(soft) {
     stopAll(); hideCard(); tok++; marks = {};
     const ex = list[idx]; game = new Chess(ex.fen); me = game.turn(); sel = null; state = 'play'; moved = false; line = []; lineAt = 0;
     if (soft !== true) { tries = 0; helped = false; recorded = false; }
-    hist = (ex.prev_fen ? [{fen: ex.prev_fen, last: null}] : []).concat([{fen: ex.fen, last: ex.last}]); hi = hist.length - 1;
+    curEv = SET === 'convert' ? ex.eval : cpEv(ex.best_cp);
+    hist = (ex.prev_fen ? [{fen: ex.prev_fen, last: null, ev: null}] : []).concat([{fen: ex.fen, last: ex.last, ev: curEv}]); hi = hist.length - 1;
     $('tnum').textContent = `${idx + 1} / ${list.length}`;
     $('tinfo').textContent = (ex.opening || '').split(':')[0] + ' · ' + ex.date;
     $('tq').textContent = SET === 'convert' ? `${me === 'w' ? 'Beyaz' : 'Siyah'} oynar. Oyunda burada önde olmana rağmen ${ex.result === 'draw' ? 'berabere kaldın' : 'kaybettin'}. Oyunu bitir.` : `${me === 'w' ? 'Beyaz' : 'Siyah'} oynar (${ex.move_no}. hamle). En iyi hamle ne?`;
@@ -626,13 +631,42 @@
     }
     $('vnote').textContent = V ? (hi === 0 && list[idx].prev_fen ? 'Rakibin son hamlesinden önceki pozisyon. → ile ileri.' : 'Önceki bir hamleye bakıyorsun. → ile ileri, tahtaya dokununca son pozisyona dönersin.') : '';
     drawArrow(!moved && !sel && !V && state === 'play' ? list[idx].last : null);
+    drawEval();
+  }
+  // the right move(s) for the position on the board: [uci, isBest]
+  function hintMoves() {
+    if (!ENG || viewing() || SET === 'convert') return [];
+    const ex = list[idx];
+    if (state === 'play' && !moved) { const b = ex.accept.includes(ex.best_pv[0]) ? ex.best_pv[0] : ex.accept[0]; return ex.accept.map((u) => [u, u === b]); }
+    if ((state === 'cont' || state === 'done') && line.length && lineAt < line.length) return [[line[lineAt], true]];
+    return [];
+  }
+  function drawEval() {
+    $('bwrap').classList.toggle('on', ENG);
+    if (!ENG) { $('evnum').textContent = ''; return; }
+    const v = viewing() ? hist[hi].ev : curEv;
+    $('evnum').textContent = v == null ? '—' : fmt(v);
+    const wv = v == null ? 0 : (me === 'w' ? v : -v);
+    const p = Math.max(3, Math.min(97, 50 + 50 * (2 / (1 + Math.exp(-0.368208 * Math.max(-15, Math.min(15, wv)))) - 1)));
+    $('evbar').classList.toggle('flip', me !== 'w'); $('evfill').style.height = p + '%';
   }
   let marks = {};
   function drawArrow(lm) {
-    const svg = $('arrow'); if (!lm) { svg.innerHTML = ''; return; }
+    const svg = $('arrow'); const hints = hintMoves();
+    if (hints.length && state === 'play' && !recorded) helped = true;   // seeing the answer: not a first-try solve
+    if (!lm && !hints.length) { svg.innerHTML = ''; return; }
     const white = me === 'w'; const xy = (sq) => { const f = FILES.indexOf(sq[0]), r = +sq[1]; return white ? [f + 0.5, 8 - r + 0.5] : [7 - f + 0.5, r - 1 + 0.5]; };
+    let out = `<defs><marker id="ah" markerWidth="4" markerHeight="4" refX="2.05" refY="2" orient="auto"><path d="M0,0 L4,2 L0,4 z" fill="#15781B"/></marker>` +
+      `<marker id="aw" markerWidth="4" markerHeight="4" refX="2.05" refY="2" orient="auto"><path d="M0,0 L4,2 L0,4 z" fill="#fff"/></marker></defs>`;
+    hints.forEach(([u, best]) => {
+      const [a1, b1] = xy(u.slice(0, 2)), [a2, b2] = xy(u.slice(2, 4));
+      const L = Math.hypot(a2 - a1, b2 - b1) || 1, vx = (a2 - a1) / L, vy = (b2 - b1) / L, sw = best ? 0.2 : 0.13, e2 = a2 - vx * 0.5, f2 = b2 - vy * 0.5;
+      out += `<line x1="${a1}" y1="${b1}" x2="${e2}" y2="${f2}" stroke="rgba(0,0,0,.3)" stroke-width="${sw + 0.07}" stroke-linecap="round"/>` +
+        `<line x1="${a1}" y1="${b1}" x2="${e2}" y2="${f2}" stroke="#fff" stroke-width="${sw}" stroke-linecap="round" marker-end="url(#aw)" opacity="${best ? 0.95 : 0.75}"/>`;
+    });
+    if (!lm) { svg.innerHTML = out; return; }
     const [x1, y1] = xy(lm[0]), [x2, y2] = xy(lm[1]); const dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy) || 1, ux = dx / len, uy = dy / len;
-    svg.innerHTML = `<defs><marker id="ah" markerWidth="4" markerHeight="4" refX="2.05" refY="2" orient="auto"><path d="M0,0 L4,2 L0,4 z" fill="#15781B"/></marker></defs>` +
+    svg.innerHTML = out +
       `<circle cx="${x1}" cy="${y1}" r="0.42" fill="rgba(21,120,27,0.18)" stroke="#15781B" stroke-width="0.06" stroke-dasharray="0.12 0.08" opacity="0.9"/>` +
       `<line x1="${x1}" y1="${y1}" x2="${x2 - ux * 0.5}" y2="${y2 - uy * 0.5}" stroke="#15781B" stroke-width="0.17" stroke-linecap="round" marker-end="url(#ah)" opacity="0.8"/>` +
       `<circle cx="${x2}" cy="${y2}" r="0.45" fill="none" stroke="#15781B" stroke-width="0.09" opacity="0.9"/>`;
@@ -652,11 +686,11 @@
     if (good) {
       if (!recorded) { record(ex.id, tries === 0 && !helped ? 'clean' : 'helped'); recorded = true; }
       const head = (tries === 0 && !helped ? 'Doğru, ilk denemede! ' : 'Doğru! ') + escf(m.san);
-      const onMain = ex.best_pv[0] === uci; let rep = onMain ? ex.best_pv[1] : null;
-      if (!rep) { fb('ok', `<h3>${head}</h3><p>Rakip düşünüyor…</p>`); const r = await think(game.fen(), 400); if (t !== tok) return; rep = r.best && r.best !== '(none)' ? r.best : null; }
+      const onMain = ex.best_pv[0] === uci; let rep = onMain ? ex.best_pv[1] : null, gev = onMain ? cpEv(ex.best_cp) : null;
+      if (!rep) { fb('ok', `<h3>${head}</h3><p>Rakip düşünüyor…</p>`); const r = await think(game.fen(), 400); if (t !== tok) return; rep = r.best && r.best !== '(none)' ? r.best : null; gev = r.lines[0] ? cpEv(-r.lines[0].cp) : null; }
       timer = setTimeout(() => {
         if (t !== tok) return;
-        let note = ''; if (rep) { const rm = play(rep); note = rm ? `<p class="reply">Rakibin cevabı: <b>${escf(rm.san)}</b></p>` : ''; }
+        curEv = gev; let note = ''; if (rep) { const rm = play(rep); note = rm ? `<p class="reply">Rakibin cevabı: <b>${escf(rm.san)}</b></p>` : ''; }
         marks = {};
         if (onMain && ex.best_pv.length > 2) { line = ex.best_pv; lineAt = 2; state = 'cont'; fb('ok', `<h3>${head}</h3>${note}<p>Devam et: sıradaki en iyi hamleyi bul.</p><div class="btns"><button class="btn" data-act="rest">Devamını göster</button><button class="btn" data-act="explain">Açıklamayı göster</button></div>`); renderBoard(); }
         else { state = 'done'; fb('ok', note + solutionHtml(ex, head)); renderBoard(); doneCard('✓ Çözüldü', ''); renderDots(); renderTabs(); }
@@ -668,7 +702,7 @@
       if (!rep) { const r = await think(game.fen(), 400); if (t !== tok) return; rep = r.best && r.best !== '(none)' ? r.best : null; ev = r.lines[0] ? -r.lines[0].cp : null; }
       timer = setTimeout(() => {
         if (t !== tok) return;
-        let rs = ''; if (rep) { const rm = play(rep); rs = rm ? rm.san : ''; }
+        curEv = cpEv(ev); let rs = ''; if (rep) { const rm = play(rep); rs = rm ? rm.san : ''; }
         state = 'wrong'; renderBoard(); renderDots(); renderTabs();
         fb('no', `<h3>${isGame ? 'Oyunda tam olarak bunu oynadın.' : 'Bu değil.'} ${escf(m.san)}</h3><p>${rs ? `Rakip <b>${escf(rs)}</b> ile cevap veriyor; ` : ''}değerlendirme ${ev == null ? '—' : ev <= -9000 ? 'mat oluyorsun' : fmt(ev / 100)}.</p>${tries >= 2 ? `<p>İpucu: ${escf(ex.hint)}</p>` : ''}<div class="btns"><button class="btn pri" data-act="reset">Tekrar dene</button><button class="btn" data-act="solve">Çözümü göster</button></div>`);
       }, DELAY);
@@ -679,7 +713,7 @@
     if (!exp || !(exp.slice(0, 4) === from + to)) {
       marks = {[from]: 'wrong', [to]: 'wrong'}; renderBoard();
       fb('no', '<h3>Bu değil.</h3><p>Motorun devamı başka bir hamle. Tekrar dene ya da devamını gör.</p><div class="btns"><button class="btn" data-act="rest">Devamını göster</button><button class="btn" data-act="explain">Açıklamayı göster</button></div>');
-      setTimeout(() => { if (state === 'cont') { marks = {}; renderBoard(); } }, 900); return;
+      setTimeout(() => { if (state === 'cont') { marks = {}; document.querySelectorAll('#board .wrong').forEach((el) => el.classList.remove('wrong')); } }, 900); return;
     }
     const m = play(exp); lineAt++; marks = {[from]: 'good', [to]: 'good'}; state = 'busy'; renderBoard();
     timer = setTimeout(() => {
@@ -706,8 +740,9 @@
     if (endCheck()) return;
     $('tev').textContent = 'Motor düşünüyor…';
     const t = tok; const r = await think(game.fen(), 800); if (t !== tok) return;
+    const ev = r.lines[0] ? cpEv(-r.lines[0].cp) : null; curEv = ev;
     if (r.best && r.best !== '(none)') play(r.best);
-    const ev = r.lines[0] ? -r.lines[0].cp / 100 : null; $('tev').textContent = fmt(ev); state = 'play'; renderBoard();
+    $('tev').textContent = fmt(ev); state = 'play'; renderBoard();
     if (endCheck()) return;
     if (ev != null && ev >= 10) convertEnd('won');
     else if (ev != null && ev <= 0.5) convertEnd('lost');
@@ -727,11 +762,15 @@
   const canTouch = () => !viewing() && (state === 'play' || state === 'cont');
   $('board').addEventListener('pointerdown', (e) => {
     const el = e.target.closest('.sq'); if (!el || viewing()) return;
-    if (state === 'wrong') { load(true); }
+    // after a wrong move the first touch puts the position back AND picks up the piece under the finger;
+    // the board is redrawn here, so the browser's click for this touch is lost or must be ignored
+    let fresh = false;
+    if (state === 'wrong') { load(true); fresh = true; }
     if (!canTouch()) return;
     const pc = game.get(el.dataset.sq); if (!pc || pc.color !== me) return;
+    if (fresh) { sel = el.dataset.sq; renderBoard(); }
     const r = el.getBoundingClientRect(); const g = document.createElement('div'); g.className = 'ghost cg-wrap'; g.innerHTML = `<piece class="${PIECE[pc.type]} ${pc.color === 'w' ? 'white' : 'black'}"></piece>`; g.style.width = r.width + 'px'; g.style.height = r.width + 'px'; g.hidden = true;
-    document.body.append(g); drag = {from: el.dataset.sq, g, w: r.width, moved: false, x0: e.clientX, y0: e.clientY};
+    document.body.append(g); drag = {from: el.dataset.sq, g, w: r.width, moved: false, fresh, x0: e.clientX, y0: e.clientY};
   });
   document.addEventListener('pointermove', (e) => {
     if (!drag) return;
@@ -739,7 +778,8 @@
     if (drag.moved) { e.preventDefault(); drag.g.style.left = (e.clientX - drag.w / 2) + 'px'; drag.g.style.top = (e.clientY - drag.w / 2) + 'px'; }
   }, {passive: false});
   document.addEventListener('pointerup', (e) => {
-    if (!drag) return; const d = drag; drag = null; d.g.remove(); if (!d.moved) return;
+    if (!drag) return; const d = drag; drag = null; d.g.remove();
+    if (!d.moved) { if (d.fresh) { skipClick = true; setTimeout(() => { skipClick = false; }, 60); } return; }   // already selected on pointerdown
     skipClick = true; setTimeout(() => { skipClick = false; }, 60);
     const t = document.elementFromPoint(e.clientX, e.clientY); const el = t && t.closest && t.closest('.sq');
     if (el && el.dataset.sq !== d.from && canTouch()) userMove(d.from, el.dataset.sq); else { sel = null; renderBoard(); }
@@ -760,13 +800,20 @@
     if (a === 'solve') showSolution();
     if (a === 'explain') fb('ok', solutionHtml(list[idx], 'Açıklama') + (state === 'cont' ? '<p>İstersen devam edebilirsin.</p>' : ''));
     if (a === 'rest' && state === 'cont') playRest(() => { fb('ok', solutionHtml(list[idx], 'Varyantın devamı')); doneCard('✓ Çözüldü', ''); renderDots(); renderTabs(); });
-    if (a === 'undo') { stopAll(); hideCard(); tok++; if (game.history().length >= 2) { game.undo(); game.undo(); hist = hist.slice(0, Math.max(1, hist.length - 2)); hi = hist.length - 1; } state = 'play'; $('fb').className = 'fb'; renderBoard(); }
+    if (a === 'undo') {
+      stopAll(); hideCard(); tok++; let n = 0;
+      if (game.history().length) { game.undo(); n++; if (game.turn() !== me && game.history().length) { game.undo(); n++; } }
+      hist = hist.slice(0, Math.max(1, hist.length - n)); hi = hist.length - 1; curEv = hist[hi].ev; $('tev').textContent = fmt(curEv);
+      state = 'play'; $('fb').className = 'fb'; renderBoard();
+    }
   });
   $('hintBtn').addEventListener('click', async () => {
     const ex = list[idx];
     if (SET === 'convert') { if (state !== 'play') return; helped = true; $('tev').textContent = 'Motor senin için düşünüyor…'; const t = tok, f0 = game.fen(); const r = await think(f0, 1200); if (t !== tok || game.fen() !== f0) return; $('tev').textContent = r.lines[0] ? fmt(r.lines[0].cp / 100) : ''; if (r.best) { marks = {[r.best.slice(0, 2)]: 'hint', [r.best.slice(2, 4)]: 'hint'}; renderBoard(); } return; }
     if (state === 'play' || state === 'wrong') { helped = true; fb('hint', `<h3>İpucu</h3><p>${escf(ex.hint)}</p>`); }
   });
+  $('eng').checked = ENG;
+  $('eng').addEventListener('change', () => { ENG = $('eng').checked; LS.set('eng', ENG); if (game) renderBoard(); });
   $('solBtn').addEventListener('click', () => { if (SET !== 'convert') showSolution(); });
   $('resetBtn').addEventListener('click', () => load(true));
   $('doneNext').addEventListener('click', () => { hideCard(); idx = idx < list.length - 1 ? idx + 1 : 0; load(); });

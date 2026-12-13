@@ -33,6 +33,6 @@ jsDelivr üzerinden yüklenir:
 
 - [stockfish.js 10.0.2](https://github.com/nmrugg/stockfish.js) (GPL-3.0)
 - [chess.js 0.10.3](https://github.com/jhlywa/chess.js) (BSD-2-Clause)
-- [chessground 9.1.1](https://github.com/lichess-org/chessground) cburnett taş seti (taşlar: Colin M.L. Burnett, CC BY-SA 3.0)
+- [chessground 9.1.1](https://github.com/lichess-org/chessground) cburnett taş seti (taşlar: Colin M. L. Burnett, GPLv2+)
 
 Lichess ile resmî bir bağlantısı yoktur.

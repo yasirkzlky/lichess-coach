@@ -105,6 +105,16 @@ a.off{pointer-events:none;color:var(--mut)}
 .sq .co{position:absolute;font-size:max(10px,1.6cqw);font-weight:600;opacity:.75;pointer-events:none}
 .sq .fn{right:3px;bottom:1px}.sq .rn{left:3px;top:2px}.sq.l .co{color:var(--dk)}.sq.d .co{color:var(--lt)}
 .arrow{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.engrow{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin:0 0 10px;font-size:14px}
+.bwrap{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}.bwrap.on{grid-template-columns:minmax(0,1fr) 16px}
+.evbar{display:none;position:relative;border-radius:4px;overflow:hidden;background:#3a3228;box-shadow:0 0 0 1px rgba(0,0,0,.15)}.bwrap.on .evbar{display:block}
+.evbar i{position:absolute;left:0;right:0;bottom:0;height:50%;background:#f4efe6;transition:height .4s}.evbar.flip i{bottom:auto;top:0}
+.sw{display:inline-flex;align-items:center;gap:8px;cursor:pointer;min-height:40px;position:relative}
+.sw input{position:absolute;opacity:0;width:1px;height:1px}
+.sw .tr{width:38px;height:22px;border-radius:11px;background:var(--line);position:relative;transition:background .15s;flex:none}
+.sw .tr::after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.3);transition:transform .15s}
+.sw input:checked+.tr{background:var(--acc)}.sw input:checked+.tr::after{transform:translateX(16px)}.sw input:focus-visible+.tr{outline:3px solid var(--acc);outline-offset:2px}
+.evnum{font-weight:800;font-variant-numeric:tabular-nums}
 .ghost{position:fixed;z-index:50;pointer-events:none;background-size:contain;background-repeat:no-repeat;background-position:center;filter:drop-shadow(0 6px 8px rgba(0,0,0,.3))}
 .donecard{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:var(--card);border:3px solid var(--ok);border-radius:14px;padding:16px 18px;box-shadow:0 12px 40px rgba(0,0,0,.35);display:flex;flex-direction:column;gap:12px;align-items:center;text-align:center;max-width:90%;z-index:5}
 .donecard b{font-size:clamp(18px,3.2vw,24px);font-weight:800;color:var(--ok)}
@@ -187,7 +197,7 @@ a.off{pointer-events:none;color:var(--mut)}
       </ol>
     </div>
   </div>
-  <p class="foot">Motor: <a href="https://github.com/nmrugg/stockfish.js" target="_blank" rel="noopener">Stockfish.js</a> (GPL). Kurallar: <a href="https://github.com/jhlywa/chess.js" target="_blank" rel="noopener">chess.js</a> (BSD). Taşlar: Lichess cburnett seti (CC BY-SA 3.0). Lichess ile resmî bir bağlantısı yoktur.</p>
+  <p class="foot">Motor: <a href="https://github.com/nmrugg/stockfish.js" target="_blank" rel="noopener">Stockfish.js</a> (GPL). Kurallar: <a href="https://github.com/jhlywa/chess.js" target="_blank" rel="noopener">chess.js</a> (BSD). Taşlar: Lichess cburnett seti (Colin M. L. Burnett, GPLv2+). Lichess ile resmî bir bağlantısı yoktur.</p>
 </section>
 
 <section id="work" class="wrap" hidden>
@@ -243,10 +253,14 @@ a.off{pointer-events:none;color:var(--mut)}
   <div class="tabs" id="ttabs"></div>
   <div class="main">
     <div class="lcol">
+      <div class="engrow"><label class="sw"><input type="checkbox" id="eng"><span class="tr"></span><span id="englabel">Doğru hamle okları ve değerlendirme</span></label><span class="evnum" id="evnum"></span></div>
+      <div class="bwrap" id="bwrap">
       <div class="bpos">
         <div class="board cg-wrap" id="board" role="grid" aria-label="Satranç tahtası"></div>
         <svg id="arrow" class="arrow" viewBox="0 0 8 8" aria-hidden="true"></svg>
         <div class="donecard" id="donecard" hidden role="status"><b id="donetitle">✓ Çözüldü</b><div class="btns"><button class="btn pri" id="doneNext">Sonraki →</button><button class="btn" id="doneStay">Pozisyona bak</button></div></div>
+      </div>
+      <div class="evbar" id="evbar" aria-hidden="true"><i id="evfill"></i></div>
       </div>
       <div class="navrow"><button class="btn nav" id="backBtn" aria-label="Önceki hamle">◀</button><button class="btn nav" id="fwdBtn" aria-label="Sonraki hamle">▶</button><p class="vnote" id="vnote" aria-live="polite"></p></div>
       <p class="legend">Taşını sürükle ya da tıkla. Rakip motorun en iyi cevabıyla karşılık verir. ← → ile hamleler arasında gezebilirsin. Notasyon: ♔ şah, ♕ vezir, ♖ kale, ♗ fil, ♘ at.</p>
