@@ -561,6 +561,8 @@
   let line = [], lineAt = 0, hist = [], hi = 0, moved = false, timer = null, tok = 0;
   // switch: arrows for the right moves and an evaluation bar; curEv is the evaluation from the player's side, in pawns
   let ENG = !!LS.get('eng', false), curEv = null;
+  let wrongMsg = null;   // the verdict on a wrong move while its reply is still on the way (a touch then means: try again now)
+  const setFb = (cls, html) => { const f = $('fb'); f.className = 'fb show ' + cls; f.innerHTML = html; };   // no scrolling: used while a finger is on the board
   const cpEv = (cp) => cp == null ? null : cp >= 9000 ? 99.9 : cp <= -9000 ? -99.9 : cp / 100;
   const viewing = () => hi < hist.length - 1;
   function stopAll() { if (timer) { clearTimeout(timer); timer = null; } if (coach && coach.job) coach.stop(); }
@@ -596,7 +598,7 @@
   function play(uci, ev) { if (ev !== undefined) curEv = ev; const m = game.move({from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] || 'q'}); if (m) snap([m.from, m.to]); return m; }
   // soft: the same exercise again after a wrong move (keeps the attempt count)
   function load(soft) {
-    stopAll(); hideCard(); tok++; marks = {};
+    stopAll(); hideCard(); tok++; marks = {}; wrongMsg = null;
     const ex = list[idx]; game = new Chess(ex.fen); me = game.turn(); sel = null; state = 'play'; moved = false; line = []; lineAt = 0;
     if (soft !== true) { tries = 0; helped = false; recorded = false; }
     curEv = SET === 'convert' ? ex.eval : cpEv(ex.best_cp);
@@ -699,12 +701,16 @@
       tries++; if (!recorded) { record(ex.id, 'fail'); recorded = true; }
       const isGame = uci === ex.played_uci;
       let rep = isGame ? ex.played_pv[1] : null, ev = isGame ? ex.played_cp : null;
-      if (!rep) { const r = await think(game.fen(), 400); if (t !== tok) return; rep = r.best && r.best !== '(none)' ? r.best : null; ev = r.lines[0] ? -r.lines[0].cp : null; }
+      const verdict = (rs) => `<h3>${isGame ? 'Oyunda tam olarak bunu oynadın.' : 'Bu değil.'} ${escf(m.san)}</h3><p>${rs ? `Rakip <b>${escf(rs)}</b> ile cevap veriyor; d` : 'D'}eğerlendirme ${ev == null ? '—' : ev <= -9000 ? 'mat oluyorsun' : fmt(ev / 100)}.</p>${tries >= 2 ? `<p>İpucu: ${escf(ex.hint)}</p>` : ''}<div class="btns"><button class="btn pri" data-act="reset">Tekrar dene</button><button class="btn" data-act="solve">Çözümü göster</button></div>`;
+      const repSan = () => { if (!rep) return ''; const c = new Chess(game.fen()); const x = c.move({from: rep.slice(0, 2), to: rep.slice(2, 4), promotion: rep[4] || 'q'}); return x ? x.san : ''; };
+      wrongMsg = verdict(repSan());
+      if (!rep) { const r = await think(game.fen(), 400); if (t !== tok) return; rep = r.best && r.best !== '(none)' ? r.best : null; ev = r.lines[0] ? -r.lines[0].cp : null; wrongMsg = verdict(repSan()); }
       timer = setTimeout(() => {
         if (t !== tok) return;
+        wrongMsg = null;
         curEv = cpEv(ev); let rs = ''; if (rep) { const rm = play(rep); rs = rm ? rm.san : ''; }
         state = 'wrong'; renderBoard(); renderDots(); renderTabs();
-        fb('no', `<h3>${isGame ? 'Oyunda tam olarak bunu oynadın.' : 'Bu değil.'} ${escf(m.san)}</h3><p>${rs ? `Rakip <b>${escf(rs)}</b> ile cevap veriyor; ` : ''}değerlendirme ${ev == null ? '—' : ev <= -9000 ? 'mat oluyorsun' : fmt(ev / 100)}.</p>${tries >= 2 ? `<p>İpucu: ${escf(ex.hint)}</p>` : ''}<div class="btns"><button class="btn pri" data-act="reset">Tekrar dene</button><button class="btn" data-act="solve">Çözümü göster</button></div>`);
+        fb('no', verdict(rs));
       }, DELAY);
     }
   }
@@ -765,7 +771,8 @@
     // after a wrong move the first touch puts the position back AND picks up the piece under the finger;
     // the board is redrawn here, so the browser's click for this touch is lost or must be ignored
     let fresh = false;
-    if (state === 'wrong') { load(true); fresh = true; }
+    if (state === 'busy' && wrongMsg) { const m = wrongMsg; load(true); setFb('no', m); fresh = true; }                  // touched again before the reply came
+    else if (state === 'wrong') { const keep = $('fb').innerHTML; load(true); setFb('no', keep); fresh = true; }      // the verdict stays on screen
     if (!canTouch()) return;
     const pc = game.get(el.dataset.sq); if (!pc || pc.color !== me) return;
     if (fresh) { sel = el.dataset.sq; renderBoard(); }
@@ -788,7 +795,8 @@
   $('board').addEventListener('click', (e) => {
     if (skipClick) return; const el = e.target.closest('.sq'); if (!el) return;
     if (viewing()) { hi = hist.length - 1; renderBoard(); return; }
-    if (state === 'wrong') load(true);
+    if (state === 'busy' && wrongMsg) { const m = wrongMsg; load(true); setFb('no', m); }
+    else if (state === 'wrong') { const keep = $('fb').innerHTML; load(true); setFb('no', keep); }
     if (!canTouch()) return;
     const sq = el.dataset.sq; const pc = game.get(sq);
     if (sel && sq !== sel && !(pc && pc.color === me)) { userMove(sel, sq); return; }
